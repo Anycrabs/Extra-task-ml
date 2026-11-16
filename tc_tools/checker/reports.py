@@ -21,8 +21,8 @@ from ..common.constants import FAILED, PASSED
 from .runner import REASON_ERROR, REASON_TIMEOUT
 
 INDENT = "    "
-SUMMARY_HEADERS = ("Группа", "Студент", "Номер файла", "Число заданий", "Верно", "Неверно", "% верных")
-TASK_HEADERS = ("Группа", "Студент", "Номер файла", "Номер задания", "Название", "Статус",
+SUMMARY_HEADERS = ("Группа", "Студент", "Файл решений", "Число заданий", "Верно", "Неверно", "% верных")
+TASK_HEADERS = ("Группа", "Студент", "Файл решений", "Номер задания", "Название", "Статус",
                 "ТК пройдено", "ТК всего", "Комментарий")
 REASON_TITLES = {
     "ok": "пройден",
@@ -228,8 +228,10 @@ def _task_comment(task: dict) -> str:
 def write_results_xlsx(files: list[dict], path: str | Path) -> Path:
     """Создаёт сводный отчёт ``Отчет_<Метка>_results.xlsx``.
 
-    Лист «Сводка» — колонки по требованиям (одна строка — один файл решений),
-    лист «Задания» — дополнительно: статус каждого задания. На обоих листах
+    Лист «Сводка» — одна строка на файл решений, лист «Задания» — одна строка
+    на задание (статус, число пройденных ТК, причина ошибки). Вместо номера
+    файла с заданиями в обоих листах указано имя файла решений, чтобы его было
+    проще найти; номер файла остаётся в начале имени и в номере задания. На обоих листах
     установлен автофильтр на строку заголовков.
 
     Args:
@@ -244,11 +246,11 @@ def write_results_xlsx(files: list[dict], path: str | Path) -> Path:
     summary.title = "Сводка"
     summary.append(SUMMARY_HEADERS)
     for row in summary_rows(files):
-        summary.append([row["group"], row["student"], row["file_no"], row["total"],
+        summary.append([row["group"], row["student"], row["name"], row["total"],
                         row["passed"], row["failed"], row["percent"]])
     for (cell,) in summary.iter_rows(min_row=2, min_col=7, max_col=7):
         cell.number_format = "0.00"
-    _format_sheet(summary, [12, 22, 13, 15, 9, 10, 11])
+    _format_sheet(summary, [12, 22, 36, 15, 9, 10, 11])
     if summary.max_row > 1:
         summary.conditional_formatting.add(
             f"G2:G{summary.max_row}",
@@ -263,12 +265,12 @@ def write_results_xlsx(files: list[dict], path: str | Path) -> Path:
         for task in item["tasks"]:
             results = task["tc_results"]
             tasks_sheet.append([
-                item["group"], item["student"], int(item["file_no"]), task["id"],
+                item["group"], item["student"], item["name"], task["id"],
                 task.get("title"), task["status"],
                 sum(result["status"] == PASSED for result in results), len(results),
                 _task_comment(task),
             ])
-    _format_sheet(tasks_sheet, [12, 22, 13, 15, 32, 10, 12, 10, 60])
+    _format_sheet(tasks_sheet, [12, 22, 36, 15, 32, 10, 12, 10, 60])
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

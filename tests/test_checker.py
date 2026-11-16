@@ -101,7 +101,9 @@ def test_checker_end_to_end(solution_dir, tmp_path):
     assert b"\r" not in brief and b"5-1: PASSED" in brief
     sheet = load_workbook(next(reports.glob("*.xlsx")))["Сводка"]
     assert sheet.auto_filter.ref == "A1:G2"
-    assert [cell.value for cell in sheet[2]] == ["М24-512", "ТестовТТ", 5, 2, 2, 0, 100]
+    assert [cell.value for cell in sheet[2]] == ["М24-512", "ТестовТТ", "М24-512_ТестовТТ__5_1_2.txt", 2, 2, 0, 100]
+    tasks_sheet = load_workbook(next(reports.glob("*.xlsx")))["Задания"]
+    assert tasks_sheet["C2"].value == "М24-512_ТестовТТ__5_1_2.txt"
     assert len(list(logs.glob("Check_log_*.log"))) == 1
 
 

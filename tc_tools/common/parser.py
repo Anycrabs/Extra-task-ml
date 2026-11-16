@@ -3,8 +3,10 @@
 Алгоритм:
 
 1. Имя файла разбирается по шаблону (:func:`naming.parse_solution_name`).
-2. Строки файла делятся на блоки заданий: разделитель — две и более пустые
-   строки подряд (:func:`split_blocks`).
+2. Строки файла делятся на блоки заданий: блок начинается со строки
+   ``Номер задания:`` и заканчивается перед следующей такой строкой или в конце
+   файла (:func:`split_blocks`). Поэтому последний тест-кейс задания тоже
+   заканчивается на следующем ``Номер задания:`` или в конце файла.
 3. Каждый блок разбирается последовательно (:func:`parse_task_block`):
    поля ``Номер задания``, ``Название``, ``Условие``, ``Ввод``, ``Вывод``,
    ``Решение`` идут в фиксированном порядке; поле продолжается до строки,
@@ -77,8 +79,13 @@ def strip_blank_edges(lines: list[str], leading: bool = True) -> list[str]:
 def split_blocks(lines: list[str]) -> list[tuple[int, list[str]]]:
     """Делит строки файла на блоки заданий.
 
-    Разделитель — две и более пустые строки подряд. Одиночные пустые строки
-    остаются внутри блока.
+    Новый блок начинается со строки ``Номер задания:``; блок (а значит, и
+    последний тест-кейс задания) заканчивается перед следующей такой строкой
+    или в конце файла. Пустые строки между заданиями роли не играют: они
+    удаляются с краёв блока, а пустые строки внутри значений сохраняются.
+
+    Если перед первым ``Номер задания:`` есть непустой текст, он становится
+    отдельным блоком — при разборе он даст ошибку оформления.
 
     Args:
         lines: Строки файла решений.
@@ -86,25 +93,15 @@ def split_blocks(lines: list[str]) -> list[tuple[int, list[str]]]:
     Returns:
         Список пар (номер первой строки блока в файле, начиная с 1; строки блока).
     """
+    starts = [index for index, line in enumerate(lines) if line.startswith(TASK_KEY)]
+    if not starts or any(not is_blank(line) for line in lines[:starts[0]]):
+        starts.insert(0, 0)
     blocks: list[tuple[int, list[str]]] = []
-    current: list[str] = []
-    start_line = 0
-    blank_run = 0
-    for line_no, line in enumerate(lines, start=1):
-        if is_blank(line):
-            blank_run += 1
-            if current:
-                current.append(line)
-            continue
-        if current and blank_run >= 2:
-            blocks.append((start_line, strip_blank_edges(current)))
-            current = []
-        if not current:
-            start_line = line_no
-        current.append(line)
-        blank_run = 0
-    if current:
-        blocks.append((start_line, strip_blank_edges(current)))
+    for start, end in zip(starts, starts[1:] + [len(lines)]):
+        block = strip_blank_edges(lines[start:end])
+        if block:
+            first = start + next(i for i, line in enumerate(lines[start:end]) if not is_blank(line))
+            blocks.append((first + 1, block))
     return blocks
 
 

@@ -67,11 +67,37 @@ def test_parse_task_block_fields():
     assert [case["output"] for case in task["test_cases"]] == ["4", "-6"]
 
 
-def test_split_blocks_by_two_blank_lines():
-    lines = (SAMPLE_TASK + "\n\n" + SAMPLE_TASK_2).split("\n")
+def test_split_blocks_starts_new_task_at_keyword():
+    lines = ("\n" + SAMPLE_TASK + "\n\n" + SAMPLE_TASK_2).split("\n")
     blocks = split_blocks(lines)
     assert [block[0][:16] for _, block in blocks] == ["Номер задания: 5", "Номер задания: 5"]
-    assert blocks[1][0] == SAMPLE_TASK.count("\n") + 3
+    assert blocks[0][0] == 2
+    assert blocks[1][0] == SAMPLE_TASK.count("\n") + 4
+
+
+def test_last_tc_ends_at_next_task_without_blank_lines():
+    # Между заданиями нет пустых строк: ТК-2 первого задания всё равно заканчивается
+    # на строке «Номер задания:» и не захватывает текст второго задания.
+    lines = (SAMPLE_TASK + SAMPLE_TASK_2).split("\n")
+    blocks = split_blocks(lines)
+    assert len(blocks) == 2
+    first = parse_task_block(blocks[0][1])
+    assert first["test_cases"][-1]["output"] == "-6"
+    assert parse_task_block(blocks[1][1])["id"] == "5-2"
+
+
+def test_blank_lines_inside_tc_output_are_kept():
+    text = SAMPLE_TASK.replace("Вывод:\n-6", "Вывод:\n-6\n\n\nконец")
+    lines = (text + "\n\n\n" + SAMPLE_TASK_2).split("\n")
+    first = parse_task_block(split_blocks(lines)[0][1])
+    assert first["test_cases"][-1]["output"] == "-6\n\n\nконец"
+
+
+def test_text_before_first_task_is_format_error():
+    blocks = split_blocks(["мусор", "", *SAMPLE_TASK.split("\n")])
+    assert blocks[0] == (1, ["мусор"])
+    with pytest.raises(ValueError, match="Номер задания"):
+        parse_task_block(blocks[0][1])
 
 
 def test_parse_task_block_rejects_wrong_tc_numbering():
