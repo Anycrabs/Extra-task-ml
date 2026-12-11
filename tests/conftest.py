@@ -60,3 +60,56 @@ def solution_dir(tmp_path):
     text = SAMPLE_TASK + "\n\n" + SAMPLE_TASK_2
     (folder / "М24-512_ТестовТТ__5_1_2.txt").write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
     return folder
+
+
+@pytest.fixture
+def solution_with_blank_lines(tmp_path):
+    text = """Номер задания: 5-1
+Название: Копирование строк
+Условие: Повторите входные данные.
+Ввод: Текст.
+Вывод: Тот же текст.
+Решение:
+import sys
+sys.stdout.write(sys.stdin.read())
+==Тест-кейсы==
+=>ТК-1
+Ввод:
+
+первая
+
+вторая
+
+Вывод:
+
+первая
+
+вторая
+
+==Конец тест-кейса==
+
+=>ТК-2
+Ввод:
+
+Вывод:
+
+==Конец тест-кейса==
+=>ТК-3
+Ввод:
+Вывод:
+==Конец тест-кейса==
+=>ТК-4
+Ввод:
+Вывод:
+
+==Конец тест-кейса==
+=>ТК-5
+Ввод:
+
+Вывод:
+==Конец тест-кейса==
+
+""" + SAMPLE_TASK_2
+    path = tmp_path / "5_1_2.txt"
+    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    return path

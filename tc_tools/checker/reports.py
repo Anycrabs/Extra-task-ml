@@ -18,7 +18,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from ..common.constants import FAILED, PASSED
-from .runner import REASON_ERROR, REASON_TIMEOUT
+from .runner import REASON_ERROR, REASON_TIMEOUT, output_lines
 
 INDENT = "    "
 SUMMARY_HEADERS = ("Группа", "Студент", "Файл решений", "Число заданий", "Верно", "Неверно", "% верных")
@@ -134,11 +134,12 @@ def brief_report(files: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _block(title: str, value: str | None, level: int) -> list[str]:
+def _block(title: str, value: str | None, level: int, *, stream: bool = False) -> list[str]:
     """Заголовок и многострочное значение с отступами для подробного отчёта."""
     lines = [INDENT * level + title]
     if value:
-        lines.extend(INDENT * (level + 1) + line for line in value.split("\n"))
+        value_lines = output_lines(value) if stream else value.split("\n")
+        lines.extend(INDENT * (level + 1) + line for line in value_lines)
     return lines
 
 
@@ -160,9 +161,10 @@ def _task_lines(task: dict, only_failed: bool) -> list[str]:
         lines.append(f"{INDENT * 2}=>ТК-{item['number']}: {item['status']}")
         if item["status"] == PASSED:
             continue
-        lines.extend(_block("Ввод:", item["input"], 3))
-        lines.extend(_block("Вывод:", item["actual"].rstrip("\r\n"), 3))
-        lines.extend(_block("Эталон:", item["expected"], 3))
+        stream = item.get("preserve_blank_lines", False)
+        lines.extend(_block("Ввод:", item["input"], 3, stream=stream))
+        lines.extend(_block("Вывод:", item["actual"], 3, stream=True))
+        lines.extend(_block("Эталон:", item["expected"], 3, stream=stream))
         if item["reason"] in (REASON_ERROR, REASON_TIMEOUT):
             lines.extend(_block("Ошибка:", item["error"], 3))
     return lines

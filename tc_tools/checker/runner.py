@@ -27,7 +27,7 @@ REASON_ERROR = "error"
 REASON_TIMEOUT = "timeout"
 
 
-def output_lines(text: str) -> list[str]:
+def output_lines(text: str, *, distinguish_empty: bool = False) -> list[str]:
     """Разбивает вывод на строки для сравнения.
 
     Любой формат переводов строк (CRLF, LF, CR) считается одинаковым;
@@ -35,17 +35,20 @@ def output_lines(text: str) -> list[str]:
 
     Args:
         text: Вывод программы или эталон.
+        distinguish_empty: Считать пустой поток списком из нуля строк.
 
     Returns:
-        Список строк. Пустой вывод и вывод ``"\\n"`` дают одинаковый результат ``[""]``.
+        Список строк. По умолчанию пустой вывод и вывод ``"\\n"`` дают ``[""]``.
     """
+    if distinguish_empty and not text:
+        return []
     normalized = normalize_eol(text)
     if normalized.endswith("\n"):
         normalized = normalized[:-1]
     return normalized.split("\n")
 
 
-def compare_output(actual: str, expected: str) -> bool:
+def compare_output(actual: str, expected: str, *, distinguish_empty: bool = False) -> bool:
     """Сравнивает фактический вывод с эталоном построчно, без модификации значений.
 
     Пробелы, регистр, формат чисел не нормализуются: ``"5 "`` ≠ ``"5"``,
@@ -54,11 +57,13 @@ def compare_output(actual: str, expected: str) -> bool:
     Args:
         actual: Фактический вывод решения.
         expected: Эталон из тест-кейса.
+        distinguish_empty: Различать отсутствие вывода и одну пустую строку.
 
     Returns:
         ``True``, если вывод совпадает с эталоном.
     """
-    return output_lines(actual) == output_lines(expected)
+    return (output_lines(actual, distinguish_empty=distinguish_empty)
+            == output_lines(expected, distinguish_empty=distinguish_empty))
 
 
 def _decode(data: bytes | None) -> str:
@@ -67,7 +72,8 @@ def _decode(data: bytes | None) -> str:
 
 
 def run_test_case(
-    script: Path, stdin_text: str, expected: str, timeout: float, python: str
+    script: Path, stdin_text: str, expected: str, timeout: float, python: str,
+    *, distinguish_empty: bool = False,
 ) -> dict:
     """Запускает решение на одном тест-кейсе и сравнивает вывод с эталоном.
 
@@ -81,6 +87,7 @@ def run_test_case(
         expected: Эталон.
         timeout: Ограничение времени выполнения, секунд.
         python: Путь к интерпретатору Python.
+        distinguish_empty: Различать отсутствие вывода и одну пустую строку.
 
     Returns:
         Словарь ``{"status", "reason", "actual", "error", "duration"}``:
@@ -123,7 +130,7 @@ def run_test_case(
             "error": error or f"Процесс завершился с кодом {completed.returncode}",
             "duration": duration,
         }
-    matched = compare_output(actual, expected)
+    matched = compare_output(actual, expected, distinguish_empty=distinguish_empty)
     return {
         "status": PASSED if matched else FAILED,
         "reason": REASON_OK if matched else REASON_MISMATCH,
@@ -147,15 +154,19 @@ def check_task(task: dict, timeout: float, python: str) -> dict:
     Returns:
         Копия задания с ключами ``status`` (PASSED/FAILED) и ``tc_results`` —
         списком результатов ``{"number", "input", "expected", "status", "reason",
-        "actual", "error", "duration"}``. Задание без тест-кейсов — FAILED.
+        "actual", "error", "duration", "preserve_blank_lines"}``.
+        Задание без тест-кейсов — FAILED.
     """
     results = []
     with tempfile.TemporaryDirectory(prefix="tc_", ignore_cleanup_errors=True) as workdir:
         script = Path(workdir) / f"solution_{task['id']}.py"
         script.write_text(task["solution"] + "\n", encoding="utf-8")
         for case in task["test_cases"]:
-            outcome = run_test_case(script, case["input"], case["output"], timeout, python)
+            preserve_blank_lines = case.get("preserve_blank_lines", False)
+            outcome = run_test_case(script, case["input"], case["output"], timeout, python,
+                                    distinguish_empty=preserve_blank_lines)
             results.append({"number": case["number"], "input": case["input"],
-                            "expected": case["output"], **outcome})
+                            "expected": case["output"], "preserve_blank_lines": preserve_blank_lines,
+                            **outcome})
     all_passed = bool(results) and all(item["status"] == PASSED for item in results)
     return {**task, "status": PASSED if all_passed else FAILED, "tc_results": results}

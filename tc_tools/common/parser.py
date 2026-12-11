@@ -43,6 +43,7 @@ TC_SECTION = "==Тест-кейсы=="
 TC_HEADER_RE = re.compile(r"=>[ТT][КK]-(\d+)")
 TC_INPUT_KEY = "Ввод:"
 TC_OUTPUT_KEY = "Вывод:"
+TC_END = "==Конец тест-кейса=="
 
 
 def is_blank(line: str) -> bool:
@@ -145,15 +146,17 @@ def _is_tc_header(line: str) -> bool:
 def parse_test_cases(lines: list[str], first_line_no: int = 1) -> list[dict]:
     """Разбирает раздел тест-кейсов (строки после ``==Тест-кейсы==``).
 
-    Значения ``Ввод``/``Вывод`` сохраняются построчно без изменений; удаляются
-    только пустые строки в конце значения (они относятся к оформлению файла).
+    Маркер ``==Конец тест-кейса==`` отдельной строкой после вывода сохраняет
+    каждую строку ввода и вывода с её переводом строки. В обычных тест-кейсах
+    пустые строки в конце каждого значения относятся к оформлению файла.
 
     Args:
         lines: Строки раздела тест-кейсов.
         first_line_no: Номер первой строки раздела в файле (для сообщений об ошибках).
 
     Returns:
-        Список словарей ``{"number": int, "input": str, "output": str}``.
+        Список словарей с ключами ``number``, ``input``, ``output`` и
+        ``preserve_blank_lines`` (``True`` для тест-кейсов с маркером конца).
 
     Raises:
         ValueError: Нарушен формат или нумерация тест-кейсов.
@@ -188,11 +191,20 @@ def parse_test_cases(lines: list[str], first_line_no: int = 1) -> list[dict]:
             raise ValueError(f"ТК-{number}: отсутствует строка «{TC_OUTPUT_KEY}»")
         output_lines = _rest_after_key(lines[pos], TC_OUTPUT_KEY)
         body, pos = _take_until(lines, pos + 1, _is_tc_header)
-        output_lines += body
+        body = strip_blank_edges(body, leading=False)
+        preserve_blank_lines = bool(body and body[-1] == TC_END)
+        if preserve_blank_lines:
+            output_lines += body[:-1]
+            input_text = "".join(line + "\n" for line in input_lines)
+            output_text = "".join(line + "\n" for line in output_lines)
+        else:
+            input_text = "\n".join(strip_blank_edges(input_lines, leading=False))
+            output_text = "\n".join(output_lines + body)
         cases.append({
             "number": number,
-            "input": "\n".join(strip_blank_edges(input_lines, leading=False)),
-            "output": "\n".join(strip_blank_edges(output_lines, leading=False)),
+            "input": input_text,
+            "output": output_text,
+            "preserve_blank_lines": preserve_blank_lines,
         })
     return cases
 

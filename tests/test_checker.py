@@ -112,3 +112,20 @@ def test_checker_reports_can_be_disabled(solution_dir, tmp_path):
     main([str(solution_dir), "--reports-dir", str(reports), "--log-dir", str(tmp_path),
           "--no-xlsx", "--no-dashboard"])
     assert not list(reports.glob("*.xlsx")) and not list(reports.glob("*.html"))
+
+
+def test_checker_preserves_blank_lines(solution_with_blank_lines, tmp_path):
+    reports = tmp_path / "reports"
+    code = main([str(solution_with_blank_lines), "--reports-dir", str(reports),
+                 "--log-dir", str(tmp_path), "--no-xlsx", "--no-dashboard"])
+
+    assert code == 0
+    report = next(reports.glob("*_tc_all.log")).read_text(encoding="utf-8")
+    first, second = report.split("    5-2: PASSED", 1)
+    for number in (1, 2, 3):
+        assert f"=>ТК-{number}: PASSED" in first
+    assert "=>ТК-1: PASSED" in second
+    for number in (4, 5):
+        assert f"=>ТК-{number}: FAILED" in first
+    assert "Вывод:\n            Эталон:\n                \n" in first
+    assert "Вывод:\n                \n            Эталон:\n" in first

@@ -103,3 +103,20 @@ def test_converter_requires_reports_or_ignore(solution_dir, tmp_path):
                  "--output-dir", str(tmp_path / "x"), "--log-dir", str(tmp_path)])
     assert code == 0
     assert len(list((tmp_path / "x").glob("Questions_5_*.xml"))) == 1
+
+
+def test_converter_preserves_blank_lines(solution_with_blank_lines, tmp_path):
+    out = tmp_path / "xml"
+    code = main([str(solution_with_blank_lines), "--ignore-reports", "--output-dir", str(out),
+                 "--log-dir", str(tmp_path)])
+
+    assert code == 0
+    root = ElementTree.parse(next(out.glob("Questions_all_*.xml")))
+    cases = root.findall("question[@type='coderunner']/testcases/testcase")
+    assert [(case.findtext("stdin/text"), case.findtext("expected/text")) for case in cases[:5]] == [
+        ("\nпервая\n\nвторая\n\n", "\nпервая\n\nвторая\n\n"),
+        ("\n", "\n"),
+        ("", ""),
+        ("", "\n"),
+        ("\n", ""),
+    ]
